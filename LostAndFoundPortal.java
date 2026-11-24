@@ -5,11 +5,13 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableCellRenderer;
+import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.awt.image.BufferedImage;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,19 +19,21 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 public class LostAndFoundPortal {
-    // Simple, neutral color palette
-    private static final Color BG_PAGE = new Color(248, 250, 252);
+    // Soft campus palette with teal accents
+    private static final Color BG_PAGE = new Color(244, 248, 250);
     private static final Color BG_CARD = Color.WHITE;
-    private static final Color BG_SUBTLE = new Color(241, 245, 249);
-    private static final Color BG_SUBTLE_HOVER = new Color(226, 232, 240);
-    private static final Color PRIMARY = new Color(30, 58, 95);
-    private static final Color PRIMARY_HOVER = new Color(23, 45, 75);
-    private static final Color TEXT_DARK = new Color(30, 41, 59);
-    private static final Color TEXT_MUTED = new Color(100, 116, 139);
-    private static final Color BORDER_LIGHT = new Color(226, 232, 240);
-    private static final Color BORDER_INPUT = new Color(203, 213, 225);
-    private static final Color ROW_ALT = new Color(248, 250, 252);
-    private static final Color ROW_SELECTED = new Color(224, 242, 254);
+    private static final Color BG_SUBTLE = new Color(236, 244, 246);
+    private static final Color BG_SUBTLE_HOVER = new Color(222, 237, 239);
+    private static final Color PRIMARY = new Color(20, 78, 82);
+    private static final Color PRIMARY_HOVER = new Color(15, 63, 67);
+    private static final Color ACCENT = new Color(13, 148, 136);
+    private static final Color ACCENT_PALE = new Color(221, 243, 239);
+    private static final Color TEXT_DARK = new Color(24, 43, 52);
+    private static final Color TEXT_MUTED = new Color(91, 112, 121);
+    private static final Color BORDER_LIGHT = new Color(218, 230, 233);
+    private static final Color BORDER_INPUT = new Color(191, 210, 214);
+    private static final Color ROW_ALT = new Color(247, 250, 250);
+    private static final Color ROW_SELECTED = new Color(218, 241, 238);
     private static final Color DISABLED_BG = new Color(226, 232, 240);
 
     private final JFrame frame = new JFrame("Campus Lost & Found Portal");
@@ -129,34 +133,65 @@ public class LostAndFoundPortal {
         frame.getRootPane().setDefaultButton(null);
         screen.removeAll();
         screen.setBackground(BG_PAGE);
-        screen.setBorder(BorderFactory.createEmptyBorder(24, 32, 24, 32));
+        screen.setBorder(BorderFactory.createEmptyBorder(26, 34, 28, 34));
 
         JPanel header = plain(new BorderLayout(12, 0));
         header.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_LIGHT),
-                BorderFactory.createEmptyBorder(0, 0, 14, 0)));
+                BorderFactory.createEmptyBorder(0, 0, 17, 0)));
 
         JPanel titleBox = plain(null);
         titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
+        JLabel brand = new JLabel("CAMPUS  /  LOST & FOUND");
+        brand.setFont(brand.getFont().deriveFont(Font.BOLD, 10.5f));
+        brand.setForeground(ACCENT);
+        brand.setBorder(BorderFactory.createEmptyBorder(0, 1, 5, 0));
         JLabel heading = new JLabel(title);
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 22f));
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 24f));
         heading.setForeground(TEXT_DARK);
+        titleBox.add(brand);
         titleBox.add(heading);
 
         if (subtitle != null && !subtitle.isEmpty()) {
             JLabel sub = new JLabel(subtitle);
             sub.setFont(sub.getFont().deriveFont(Font.PLAIN, 13f));
             sub.setForeground(TEXT_MUTED);
-            sub.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0));
+            sub.setBorder(BorderFactory.createEmptyBorder(5, 1, 0, 0));
             titleBox.add(sub);
         }
 
-        header.add(titleBox, BorderLayout.CENTER);
-        if (topRightButton != null) {
-            JPanel rightWrap = plain(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-            rightWrap.add(topRightButton);
-            header.add(rightWrap, BorderLayout.EAST);
+        JPanel titleAccent = new JPanel() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setPaint(new GradientPaint(0, 0, new Color(40, 190, 166),
+                        0, getHeight(), new Color(20, 78, 82)));
+                g.fillRoundRect(0, 0, getWidth(), getHeight(), getWidth(), getWidth());
+                g.dispose();
+            }
+        };
+        titleAccent.setOpaque(false);
+        titleAccent.setPreferredSize(new Dimension(6, 62));
+        JPanel headingGroup = plain(new BorderLayout(13, 0));
+        headingGroup.add(titleAccent, BorderLayout.WEST);
+        headingGroup.add(titleBox, BorderLayout.CENTER);
+        header.add(headingGroup, BorderLayout.CENTER);
+        JPanel rightWrap = plain(new FlowLayout(FlowLayout.RIGHT, 14, 0));
+        if (topRightButton != null) rightWrap.add(topRightButton);
+        JLabel campusLogo = loadCampusLogo(205, 62);
+        if (campusLogo != null) {
+            JPanel logoFrame = new JPanel(new BorderLayout());
+            logoFrame.setBackground(Color.WHITE);
+            logoFrame.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(BORDER_LIGHT),
+                    BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+            logoFrame.add(campusLogo, BorderLayout.CENTER);
+            rightWrap.add(logoFrame);
         }
+        header.add(rightWrap, BorderLayout.EAST);
 
         JPanel body = plain(new BorderLayout());
         body.setBorder(BorderFactory.createEmptyBorder(20, 0, 0, 0));
@@ -179,7 +214,9 @@ public class LostAndFoundPortal {
         JPanel card = new JPanel(new BorderLayout());
         card.setBackground(BG_CARD);
         card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_LIGHT),
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(BORDER_LIGHT),
+                        BorderFactory.createMatteBorder(2, 0, 0, 0, ACCENT)),
                 BorderFactory.createEmptyBorder(24, 26, 24, 26)));
         card.add(inner, BorderLayout.CENTER);
         return card;
@@ -296,7 +333,7 @@ public class LostAndFoundPortal {
         c.gridy = 0;
 
         // Image Integration - banner.png fits beautifully atop the 'Sign in' components
-        JLabel bannerLabel = loadOptionalBanner(320, 140);
+        JLabel bannerLabel = loadOptionalBanner(330, 190);
         if (bannerLabel != null) {
             c.insets = new Insets(0, 0, 14, 0);
             form.add(bannerLabel, c);
@@ -369,17 +406,75 @@ public class LostAndFoundPortal {
     }
 
     private JLabel loadOptionalBanner(int maxWidth, int maxHeight) {
-        File file = new File("images/banner.jpg");
-        if (!file.exists()) return null;
-        ImageIcon icon = new ImageIcon(file.getPath());
-        if (icon.getIconWidth() <= 0) return null;
-        double scale = Math.min((double) maxWidth / icon.getIconWidth(),
-                (double) maxHeight / icon.getIconHeight());
-        int w = Math.max(1, (int) (icon.getIconWidth() * scale));
-        int h = Math.max(1, (int) (icon.getIconHeight() * scale));
-        JLabel img = new JLabel(new ImageIcon(icon.getImage().getScaledInstance(w, h, Image.SCALE_SMOOTH)));
-        img.setHorizontalAlignment(SwingConstants.CENTER);
-        return img;
+        return loadCroppedImage(new File("images/banner.jpg"), maxWidth, maxHeight);
+    }
+
+    private JLabel loadCampusLogo(int maxWidth, int maxHeight) {
+        File file = new File("images/Birla_Institute_of_Technology_and_Science_BITS_Pilani_Dubai_Campus_402f8ba711.png");
+        return loadCroppedImage(file, maxWidth, maxHeight);
+    }
+
+    private JLabel loadCroppedImage(File file, int maxWidth, int maxHeight) {
+        if (!file.isFile()) return null;
+        try {
+            BufferedImage source = ImageIO.read(file);
+            if (source == null) return null;
+            Rectangle bounds = visibleImageBounds(source);
+            BufferedImage cropped = source.getSubimage(bounds.x, bounds.y, bounds.width, bounds.height);
+            double scale = Math.min((double) maxWidth / cropped.getWidth(),
+                    (double) maxHeight / cropped.getHeight());
+            int width = Math.max(1, (int) Math.round(cropped.getWidth() * scale));
+            int height = Math.max(1, (int) Math.round(cropped.getHeight() * scale));
+            BufferedImage rendered = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = rendered.createGraphics();
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            graphics.drawImage(cropped, 0, 0, width, height, null);
+            graphics.dispose();
+
+            JLabel image = new JLabel(new ImageIcon(rendered));
+            image.setPreferredSize(new Dimension(width, height));
+            image.setHorizontalAlignment(SwingConstants.CENTER);
+            return image;
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(frame, "Could not load image " + file.getPath() + ":\n"
+                            + ex.getMessage(), "Image error", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+    }
+
+    private Rectangle visibleImageBounds(BufferedImage image) {
+        int left = image.getWidth();
+        int top = image.getHeight();
+        int right = -1;
+        int bottom = -1;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int pixel = image.getRGB(x, y);
+                int alpha = (pixel >>> 24) & 0xff;
+                int red = (pixel >>> 16) & 0xff;
+                int green = (pixel >>> 8) & 0xff;
+                int blue = pixel & 0xff;
+                if (alpha > 16 && Math.min(red, Math.min(green, blue)) < 245) {
+                    left = Math.min(left, x);
+                    top = Math.min(top, y);
+                    right = Math.max(right, x);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        }
+        if (right < left || bottom < top) return new Rectangle(0, 0, image.getWidth(), image.getHeight());
+
+        int marginX = Math.max(3, (right - left + 1) / 40);
+        int marginY = Math.max(3, (bottom - top + 1) / 40);
+        left = Math.max(0, left - marginX);
+        top = Math.max(0, top - marginY);
+        right = Math.min(image.getWidth() - 1, right + marginX);
+        bottom = Math.min(image.getHeight() - 1, bottom + marginY);
+        return new Rectangle(left, top, right - left + 1, bottom - top + 1);
     }
 
     private void showRegistration() {
@@ -435,9 +530,12 @@ public class LostAndFoundPortal {
         JButton logoutBtn = styledButton("Logout", false);
         logoutBtn.addActionListener(e -> logout());
 
-        JPanel container = plain(new BorderLayout(0, 16));
-        container.setPreferredSize(new Dimension(540, 330));
-        container.add(actions, BorderLayout.NORTH);
+        JPanel actionSection = dashboardActionSection("QUICK ACTIONS", actions);
+        JPanel container = plain(new BorderLayout(0, 20));
+        container.setPreferredSize(new Dimension(760, 455));
+        container.add(dashboardHero("STUDENT SPACE", "Lost something? Let's get it back.",
+                "Report an item, browse discoveries, and keep track of your claims."), BorderLayout.NORTH);
+        container.add(actionSection, BorderLayout.CENTER);
 
         display("Welcome, " + currentUser.getName(),
                 currentUser.getRole().getLabel() + "  •  ID " + currentUser.getId(),
@@ -458,38 +556,144 @@ public class LostAndFoundPortal {
         JButton logoutBtn = styledButton("Logout", false);
         logoutBtn.addActionListener(e -> logout());
 
-        JPanel container = plain(new BorderLayout());
-        container.setPreferredSize(new Dimension(640, 240));
-        container.add(actions, BorderLayout.NORTH);
+        JPanel actionSection = dashboardActionSection("PORTAL TOOLS", actions);
+        JPanel container = plain(new BorderLayout(0, 20));
+        container.setPreferredSize(new Dimension(760, 390));
+        container.add(dashboardHero("ADMIN CONSOLE", "A better view of campus lost & found.",
+                "Review claims, connect reports, and keep items moving to their owners."), BorderLayout.NORTH);
+        container.add(actionSection, BorderLayout.CENTER);
 
         display(currentUser.getHomeTitle(),
                 "Signed in as " + currentUser.getName() + "  •  ID " + currentUser.getId(),
                 centered(container), logoutBtn);
     }
 
+    private JPanel dashboardActionSection(String heading, JPanel actions) {
+        JPanel section = plain(new BorderLayout(0, 10));
+        JLabel label = new JLabel(heading);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, 11f));
+        label.setForeground(TEXT_MUTED);
+        section.add(label, BorderLayout.NORTH);
+        section.add(actions, BorderLayout.CENTER);
+        return section;
+    }
+
+    private JPanel dashboardHero(String eyebrow, String heading, String detail) {
+        JPanel hero = new JPanel(new BorderLayout(12, 0)) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setPaint(new GradientPaint(0, 0, new Color(17, 66, 72),
+                        getWidth(), getHeight(), new Color(30, 116, 112)));
+                g.fillRoundRect(0, 0, getWidth(), getHeight(), 24, 24);
+                g.setColor(new Color(255, 255, 255, 16));
+                g.fillOval(getWidth() - 210, -105, 290, 290);
+                g.fillOval(getWidth() - 120, 75, 170, 170);
+                g.dispose();
+                super.paintComponent(graphics);
+            }
+        };
+        hero.setOpaque(false);
+        hero.setBorder(BorderFactory.createEmptyBorder(22, 26, 22, 22));
+        hero.setPreferredSize(new Dimension(760, 156));
+
+        JPanel copy = plain(null);
+        copy.setLayout(new BoxLayout(copy, BoxLayout.Y_AXIS));
+        JLabel overline = new JLabel(eyebrow);
+        overline.setFont(overline.getFont().deriveFont(Font.BOLD, 10.5f));
+        overline.setForeground(new Color(172, 232, 220));
+        JLabel title = new JLabel("<html>" + heading + "</html>");
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+        title.setForeground(Color.WHITE);
+        title.setBorder(BorderFactory.createEmptyBorder(8, 0, 4, 0));
+        JLabel caption = new JLabel("<html>" + detail + "</html>");
+        caption.setFont(caption.getFont().deriveFont(Font.PLAIN, 12.5f));
+        caption.setForeground(new Color(218, 237, 234));
+        copy.add(overline);
+        copy.add(title);
+        copy.add(caption);
+
+        hero.add(copy, BorderLayout.CENTER);
+        hero.add(dashboardIllustration(), BorderLayout.EAST);
+        return hero;
+    }
+
+    private JComponent dashboardIllustration() {
+        JPanel illustration = new JPanel() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                g.setColor(new Color(255, 255, 255, 34));
+                g.fillOval(22, 8, 104, 104);
+                g.setColor(new Color(255, 255, 255, 225));
+                g.fillRoundRect(34, 22, 72, 58, 12, 12);
+                g.setColor(ACCENT_PALE);
+                g.fillRoundRect(42, 31, 24, 24, 7, 7);
+                g.setColor(PRIMARY);
+                g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawRoundRect(47, 37, 14, 11, 2, 2);
+                g.drawArc(49, 33, 10, 10, 0, 180);
+                g.setColor(new Color(20, 78, 82, 125));
+                g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawLine(73, 38, 94, 38);
+                g.drawLine(73, 48, 88, 48);
+
+                g.setColor(new Color(250, 255, 254));
+                g.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawOval(71, 57, 28, 28);
+                g.drawLine(94, 81, 108, 95);
+                g.setColor(new Color(192, 241, 226));
+                g.fillOval(16, 20, 7, 7);
+                g.fillOval(118, 36, 5, 5);
+                g.dispose();
+            }
+        };
+        illustration.setOpaque(false);
+        illustration.setPreferredSize(new Dimension(148, 116));
+        return illustration;
+    }
+
     private JPanel actionTile(String title, String description, boolean primary, Runnable action) {
         JPanel tile = new JPanel(new BorderLayout(12, 0));
         tile.setBackground(BG_CARD);
         tile.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_LIGHT),
-                BorderFactory.createEmptyBorder(16, 18, 16, 18)));
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(BORDER_LIGHT),
+                        BorderFactory.createMatteBorder(0, 3, 0, 0, ACCENT)),
+                BorderFactory.createEmptyBorder(15, 16, 15, 16)));
         tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+        JLabel mark = new JLabel(tileMark(title), SwingConstants.CENTER);
+        mark.setFont(mark.getFont().deriveFont(Font.BOLD, 13f));
+        mark.setForeground(PRIMARY);
+        mark.setOpaque(true);
+        mark.setBackground(ACCENT_PALE);
+        mark.setBorder(BorderFactory.createEmptyBorder(10, 11, 10, 11));
 
         JPanel text = plain(null);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
         JLabel titleLbl = new JLabel(title);
         titleLbl.setFont(titleLbl.getFont().deriveFont(Font.BOLD, 15f));
         titleLbl.setForeground(TEXT_DARK);
-        JLabel descLbl = new JLabel(description);
+        JLabel descLbl = new JLabel("<html>" + description + "</html>");
         descLbl.setFont(descLbl.getFont().deriveFont(Font.PLAIN, 12.5f));
         descLbl.setForeground(TEXT_MUTED);
         descLbl.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
         text.add(titleLbl);
         text.add(descLbl);
 
-        JButton go = styledButton("Open", primary);
+        JButton go = styledButton("Open  >", primary);
         go.addActionListener(e -> action.run());
 
+        tile.add(mark, BorderLayout.WEST);
         tile.add(text, BorderLayout.CENTER);
         tile.add(go, BorderLayout.EAST);
 
@@ -510,6 +714,13 @@ public class LostAndFoundPortal {
             }
         });
         return tile;
+    }
+
+    private String tileMark(String title) {
+        String[] words = title.split("\\s+");
+        if (words.length == 1) return words[0].substring(0, 1).toUpperCase(Locale.ROOT);
+        return (words[0].substring(0, 1) + words[words.length - 1].substring(0, 1))
+                .toUpperCase(Locale.ROOT);
     }
 
     private void logout() {
