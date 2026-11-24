@@ -1,0 +1,1268 @@
+import javax.swing.*;
+import javax.swing.border.Border;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableCellRenderer;
+import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.File;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+
+public class LostAndFoundPortal {
+    // Simple, neutral color palette
+    private static final Color BG_PAGE = new Color(248, 250, 252);
+    private static final Color BG_CARD = Color.WHITE;
+    private static final Color BG_SUBTLE = new Color(241, 245, 249);
+    private static final Color BG_SUBTLE_HOVER = new Color(226, 232, 240);
+    private static final Color PRIMARY = new Color(30, 58, 95);
+    private static final Color PRIMARY_HOVER = new Color(23, 45, 75);
+    private static final Color TEXT_DARK = new Color(30, 41, 59);
+    private static final Color TEXT_MUTED = new Color(100, 116, 139);
+    private static final Color BORDER_LIGHT = new Color(226, 232, 240);
+    private static final Color BORDER_INPUT = new Color(203, 213, 225);
+    private static final Color ROW_ALT = new Color(248, 250, 252);
+    private static final Color ROW_SELECTED = new Color(224, 242, 254);
+    private static final Color DISABLED_BG = new Color(226, 232, 240);
+
+    private final JFrame frame = new JFrame("Campus Lost & Found Portal");
+    private final JPanel screen = new JPanel(new BorderLayout());
+    private final PortalRepository repository = new FilePortalRepository();
+    private final PortalData data;
+    private User currentUser;
+
+    public LostAndFoundPortal() {
+        data = loadData();
+
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
+        frame.setSize(Math.min(1100, screenSize.width - 80), Math.min(720, screenSize.height - 80));
+        frame.setMinimumSize(new Dimension(Math.min(900, screenSize.width - 80),
+                Math.min(600, screenSize.height - 80)));
+        frame.getContentPane().setBackground(BG_PAGE);
+        frame.setLocationRelativeTo(null);
+        showLogin();
+        frame.setVisible(true);
+    }
+
+    private PortalData loadData() {
+        try {
+            PortalData loaded = repository.load();
+            if (loaded != null) return loaded;
+            PortalData demoData = createDemoData();
+            repository.save(demoData);
+            return demoData;
+        } catch (IOException | ClassNotFoundException ex) {
+            JOptionPane.showMessageDialog(null, "Could not load portal-data.ser:\n" + ex.getMessage(),
+                    "Data error", JOptionPane.ERROR_MESSAGE);
+            throw new IllegalStateException("Portal data could not be loaded.", ex);
+        }
+    }
+
+    private PortalData createDemoData() {
+        PortalData demo = new PortalData();
+        demo.addUser(new AdminUser("admin", "admin", "admin123"));
+        demo.addUser(new StudentUser("S1001", "Alex", "student123"));
+        demo.addUser(new StudentUser("S1002", "Maya Chen", "demo123"));
+        demo.addUser(new StudentUser("S1003", "Noah Patel", "demo123"));
+        demo.addUser(new StudentUser("S1004", "Sara Khan", "demo123"));
+        demo.addUser(new StudentUser("S1005", "Omar Ali", "demo123"));
+        demo.addUser(new StudentUser("S1006", "Lina Ahmed", "demo123"));
+        demo.addUser(new StudentUser("S1007", "Ethan Reed", "demo123"));
+        demo.addUser(new StudentUser("S1008", "Zoe Park", "demo123"));
+
+        demo.addItem(ItemType.LOST, "Blue water bottle", "Metal bottle with a campus sticker",
+                "Library, 2nd floor", LocalDate.now().toString(), "S1001");
+        demo.addItem(ItemType.FOUND, "Blue bottle", "Blue metal bottle found near the study desks",
+                "Library, 2nd floor", LocalDate.now().toString(), "admin");
+        demo.addItem(ItemType.LOST, "Wireless earbuds", "White earbuds in a small charging case",
+                "Cafeteria", LocalDate.now().toString(), "S1002");
+        demo.addItem(ItemType.FOUND, "Red umbrella", "Compact red umbrella with a wooden handle",
+                "Library", LocalDate.now().toString(), "S1003");
+        demo.addItem(ItemType.LOST, "Black backpack", "Black backpack with a silver keychain",
+                "Computer lab", LocalDate.now().toString(), "S1004");
+        demo.addItem(ItemType.FOUND, "Black backpack", "Black backpack with a silver keychain on the zipper",
+                "Computer lab", LocalDate.now().toString(), "S1005");
+        demo.addItem(ItemType.LOST, "Scientific calculator",
+                "Casio scientific calculator with initials on the back", "Room 204",
+                LocalDate.now().toString(), "S1006");
+        demo.addItem(ItemType.FOUND, "Scientific calculator",
+                "Casio calculator with initials written on the back", "Room 204",
+                LocalDate.now().toString(), "S1007");
+        demo.addItem(ItemType.FOUND, "Set of keys", "Three keys on a green key ring",
+                "Sports hall", LocalDate.now().toString(), "S1008");
+
+        linkItems(demo, 1, 2, ItemStatus.MATCHED);
+        linkItems(demo, 5, 6, ItemStatus.MATCHED);
+        linkItems(demo, 7, 8, ItemStatus.CLAIMED);
+        Claim approvedDemoClaim = demo.addClaim(8, "S1006",
+                "My initials are written on the back, and I can describe the calculator case.");
+        approvedDemoClaim.setStatus(ClaimStatus.APPROVED);
+        return demo;
+    }
+
+    private boolean saveData() {
+        try {
+            repository.save(data);
+            return true;
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(frame, "Could not save portal data:\n" + ex.getMessage(),
+                    "Data error", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------- layout helpers
+
+    private void display(String title, JComponent content) {
+        display(title, null, content, null);
+    }
+
+    private void display(String title, String subtitle, JComponent content, JButton topRightButton) {
+        frame.getRootPane().setDefaultButton(null);
+        screen.removeAll();
+        screen.setBackground(BG_PAGE);
+        screen.setBorder(BorderFactory.createEmptyBorder(24, 32, 24, 32));
+
+        JPanel header = plain(new BorderLayout(12, 0));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_LIGHT),
+                BorderFactory.createEmptyBorder(0, 0, 14, 0)));
+
+        JPanel titleBox = plain(null);
+        titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
+        JLabel heading = new JLabel(title);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 22f));
+        heading.setForeground(TEXT_DARK);
+        titleBox.add(heading);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            JLabel sub = new JLabel(subtitle);
+            sub.setFont(sub.getFont().deriveFont(Font.PLAIN, 13f));
+            sub.setForeground(TEXT_MUTED);
+            sub.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0));
+            titleBox.add(sub);
+        }
+
+        header.add(titleBox, BorderLayout.CENTER);
+        if (topRightButton != null) {
+            JPanel rightWrap = plain(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+            rightWrap.add(topRightButton);
+            header.add(rightWrap, BorderLayout.EAST);
+        }
+
+        JPanel body = plain(new BorderLayout());
+        body.setBorder(BorderFactory.createEmptyBorder(20, 0, 0, 0));
+        body.add(content, BorderLayout.CENTER);
+
+        screen.add(header, BorderLayout.NORTH);
+        screen.add(body, BorderLayout.CENTER);
+        frame.setContentPane(screen);
+        frame.revalidate();
+        frame.repaint();
+    }
+
+    private JPanel plain(LayoutManager layout) {
+        JPanel panel = new JPanel(layout);
+        panel.setOpaque(false);
+        return panel;
+    }
+
+    private JPanel card(JComponent inner) {
+        JPanel card = new JPanel(new BorderLayout());
+        card.setBackground(BG_CARD);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_LIGHT),
+                BorderFactory.createEmptyBorder(24, 26, 24, 26)));
+        card.add(inner, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JPanel centered(JComponent component) {
+        JPanel wrapper = plain(new GridBagLayout());
+        wrapper.add(component);
+        return wrapper;
+    }
+
+    private JLabel label(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, 13f));
+        label.setForeground(TEXT_DARK);
+        return label;
+    }
+
+    private void styleField(JTextField field) {
+        field.setPreferredSize(new Dimension(320, 36));
+        field.setBackground(Color.WHITE);
+        field.setForeground(TEXT_DARK);
+        field.setCaretColor(TEXT_DARK);
+        field.setFont(field.getFont().deriveFont(Font.PLAIN, 13.5f));
+        field.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_INPUT),
+                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
+    }
+
+    private void styleCombo(JComboBox<String> combo) {
+        combo.setPreferredSize(new Dimension(320, 36));
+        combo.setBackground(Color.WHITE);
+        combo.setForeground(TEXT_DARK);
+        combo.setFont(combo.getFont().deriveFont(Font.PLAIN, 13.5f));
+        combo.setBorder(BorderFactory.createLineBorder(BORDER_INPUT));
+    }
+
+    // primary = true: dark navy filled button | primary = false: clean light neutral button
+    private JButton styledButton(String text, boolean primary) {
+        final Color baseBg = primary ? PRIMARY : BG_SUBTLE;
+        final Color hoverBg = primary ? PRIMARY_HOVER : BG_SUBTLE_HOVER;
+        final Color fg = primary ? Color.WHITE : TEXT_DARK;
+        final Border normalBorder = primary
+                ? BorderFactory.createEmptyBorder(9, 18, 9, 18)
+                : BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_INPUT),
+                BorderFactory.createEmptyBorder(8, 17, 8, 17));
+
+        JButton button = new JButton(text);
+        button.setFont(button.getFont().deriveFont(Font.BOLD, 13.5f));
+        button.setForeground(fg);
+        button.setBackground(baseBg);
+        button.setOpaque(true);
+        button.setContentAreaFilled(true);
+        button.setFocusPainted(false);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setBorder(normalBorder);
+
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                if (button.isEnabled()) button.setBackground(hoverBg);
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (button.isEnabled()) button.setBackground(baseBg);
+            }
+        });
+        button.addPropertyChangeListener("enabled", e -> {
+            if (button.isEnabled()) {
+                button.setBackground(baseBg);
+                button.setForeground(fg);
+            } else {
+                button.setBackground(DISABLED_BG);
+                button.setForeground(TEXT_MUTED);
+            }
+        });
+        return button;
+    }
+
+    private JPanel buttonRow(JButton... buttons) {
+        JPanel row = plain(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        for (JButton button : buttons) row.add(button);
+        return row;
+    }
+
+    private JScrollPane scroll(JTable table) {
+        JScrollPane pane = new JScrollPane(table);
+        pane.setBorder(BorderFactory.createLineBorder(BORDER_LIGHT));
+        pane.getViewport().setBackground(Color.WHITE);
+        return pane;
+    }
+
+    // ---------------------------------------------------------------- login and registration
+
+    private void showLogin() {
+        JTextField loginId = new JTextField(20);
+        JPasswordField password = new JPasswordField(20);
+        styleField(loginId);
+        styleField(password);
+
+        JButton login = styledButton("Sign In", true);
+        JButton register = styledButton("Create Account", false);
+        JPanel buttons = plain(new GridLayout(1, 2, 10, 0));
+        buttons.add(login);
+        buttons.add(register);
+
+        JPanel form = plain(new GridBagLayout());
+        GridBagConstraints c = new GridBagConstraints();
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        c.gridx = 0;
+        c.gridy = 0;
+
+        // Image Integration - banner.png fits beautifully atop the 'Sign in' components
+        JLabel bannerLabel = loadOptionalBanner(320, 140);
+        if (bannerLabel != null) {
+            c.insets = new Insets(0, 0, 14, 0);
+            form.add(bannerLabel, c);
+            c.gridy++;
+        }
+
+        JLabel cardTitle = new JLabel("Sign in");
+        cardTitle.setFont(cardTitle.getFont().deriveFont(Font.BOLD, 20f));
+        cardTitle.setForeground(TEXT_DARK);
+        c.insets = new Insets(0, 0, 4, 0);
+        form.add(cardTitle, c);
+
+        c.gridy++;
+        JLabel cardSub = new JLabel("Enter your campus ID and password to continue.");
+        cardSub.setFont(cardSub.getFont().deriveFont(Font.PLAIN, 13f));
+        cardSub.setForeground(TEXT_MUTED);
+        c.insets = new Insets(0, 0, 16, 0);
+        form.add(cardSub, c);
+
+        c.gridy++;
+        c.insets = new Insets(0, 0, 5, 0);
+        form.add(label("ID"), c);
+
+        c.gridy++;
+        c.insets = new Insets(0, 0, 12, 0);
+        form.add(loginId, c);
+
+        c.gridy++;
+        c.insets = new Insets(0, 0, 5, 0);
+        form.add(label("Password"), c);
+
+        c.gridy++;
+        c.insets = new Insets(0, 0, 18, 0);
+        form.add(password, c);
+
+        c.gridy++;
+        c.insets = new Insets(0, 0, 14, 0);
+        form.add(buttons, c);
+
+        JLabel note = new JLabel("<html>Demo admin: <b>admin</b> / admin123 &nbsp;•&nbsp; "
+                + "Student: <b>S1001</b> / student123</html>");
+        note.setFont(note.getFont().deriveFont(Font.PLAIN, 12f));
+        note.setForeground(TEXT_MUTED);
+        c.gridy++;
+        c.insets = new Insets(4, 0, 0, 0);
+        form.add(note, c);
+
+        login.addActionListener(e -> {
+            String id = loginId.getText().trim();
+            String pass = new String(password.getPassword());
+            User found = data.getUsers().stream()
+                    .filter(u -> u.getId().equalsIgnoreCase(id) && u.passwordMatches(pass))
+                    .findFirst().orElse(null);
+            if (found == null) {
+                JOptionPane.showMessageDialog(frame, "Incorrect ID or password.", "Login failed",
+                        JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            currentUser = found;
+            if (found.getRole() == UserRole.ADMIN) showAdminHome();
+            else showStudentHome();
+        });
+        register.addActionListener(e -> showRegistration());
+
+        JPanel loginCard = card(form);
+        display("Campus Lost & Found", "Report, search, and claim lost items on campus.",
+                centered(loginCard), null);
+        frame.getRootPane().setDefaultButton(login);
+        loginId.requestFocusInWindow();
+    }
+
+    private JLabel loadOptionalBanner(int maxWidth, int maxHeight) {
+        File file = new File("images/banner.jpg");
+        if (!file.exists()) return null;
+        ImageIcon icon = new ImageIcon(file.getPath());
+        if (icon.getIconWidth() <= 0) return null;
+        double scale = Math.min((double) maxWidth / icon.getIconWidth(),
+                (double) maxHeight / icon.getIconHeight());
+        int w = Math.max(1, (int) (icon.getIconWidth() * scale));
+        int h = Math.max(1, (int) (icon.getIconHeight() * scale));
+        JLabel img = new JLabel(new ImageIcon(icon.getImage().getScaledInstance(w, h, Image.SCALE_SMOOTH)));
+        img.setHorizontalAlignment(SwingConstants.CENTER);
+        return img;
+    }
+
+    private void showRegistration() {
+        JTextField name = new JTextField(18);
+        JTextField id = new JTextField(18);
+        JPasswordField password = new JPasswordField(18);
+        JComboBox<UserRole> role = new JComboBox<>(new UserRole[]{
+                UserRole.STUDENT, UserRole.FACULTY, UserRole.STAFF
+        });
+        JPanel form = new JPanel(new GridLayout(0, 1, 5, 5));
+        form.add(new JLabel("Full name"));
+        form.add(name);
+        form.add(new JLabel("Unique student/faculty/staff ID"));
+        form.add(id);
+        form.add(new JLabel("Choose a password"));
+        form.add(password);
+        form.add(new JLabel("Account type"));
+        form.add(role);
+        int result = JOptionPane.showConfirmDialog(frame, form, "Account Registration",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) return;
+
+        String displayName = name.getText().trim();
+        String accountId = id.getText().trim();
+        String pass = new String(password.getPassword());
+        User account = UserFactory.create((UserRole) role.getSelectedItem(), accountId, displayName, pass);
+        try {
+            account.validate();
+            if (data.getUsers().stream().anyMatch(u -> u.getId().equalsIgnoreCase(accountId))) {
+                throw new PortalValidationException("That ID is already registered.");
+            }
+            data.addUser(account);
+            if (saveData()) {
+                JOptionPane.showMessageDialog(frame,
+                        account.getRole().getLabel() + " account created. You can now log in.");
+            }
+        } catch (PortalValidationException ex) {
+            JOptionPane.showMessageDialog(frame, ex.getMessage(), "Invalid account", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    // ---------------------------------------------------------------- home screens
+
+    private void showStudentHome() {
+        JPanel actions = plain(new GridLayout(0, 1, 0, 12));
+        actions.add(actionTile("Report an Item",
+                "Submit a lost item report or log an item you found.", false, this::showReportForm));
+        actions.add(actionTile("Claim a Found Item",
+                "Search found items and submit proof of ownership.", false, this::showClaimItems));
+        actions.add(actionTile("My Reports & Claims",
+                "Check the status of your reports and claim requests.", false, this::showMyReports));
+
+        JButton logoutBtn = styledButton("Logout", false);
+        logoutBtn.addActionListener(e -> logout());
+
+        JPanel container = plain(new BorderLayout(0, 16));
+        container.setPreferredSize(new Dimension(540, 330));
+        container.add(actions, BorderLayout.NORTH);
+
+        display("Welcome, " + currentUser.getName(),
+                currentUser.getRole().getLabel() + "  •  ID " + currentUser.getId(),
+                centered(container), logoutBtn);
+    }
+
+    private void showAdminHome() {
+        JPanel actions = plain(new GridLayout(2, 2, 12, 12));
+        actions.add(actionTile("Report an Item",
+                "Log a lost or found item into the portal.", false, this::showReportForm));
+        actions.add(actionTile("Review Claims",
+                "Approve or reject pending ownership claims.", false, this::showClaims));
+        actions.add(actionTile("Manage All Items",
+                "Search, match, edit, or remove portal items.", false, this::showManageItems));
+        actions.add(actionTile("Statistics",
+                "View summary counts of reports and claims.", false, this::showStatistics));
+
+        JButton logoutBtn = styledButton("Logout", false);
+        logoutBtn.addActionListener(e -> logout());
+
+        JPanel container = plain(new BorderLayout());
+        container.setPreferredSize(new Dimension(640, 240));
+        container.add(actions, BorderLayout.NORTH);
+
+        display(currentUser.getHomeTitle(),
+                "Signed in as " + currentUser.getName() + "  •  ID " + currentUser.getId(),
+                centered(container), logoutBtn);
+    }
+
+    private JPanel actionTile(String title, String description, boolean primary, Runnable action) {
+        JPanel tile = new JPanel(new BorderLayout(12, 0));
+        tile.setBackground(BG_CARD);
+        tile.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_LIGHT),
+                BorderFactory.createEmptyBorder(16, 18, 16, 18)));
+        tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+        JPanel text = plain(null);
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        JLabel titleLbl = new JLabel(title);
+        titleLbl.setFont(titleLbl.getFont().deriveFont(Font.BOLD, 15f));
+        titleLbl.setForeground(TEXT_DARK);
+        JLabel descLbl = new JLabel(description);
+        descLbl.setFont(descLbl.getFont().deriveFont(Font.PLAIN, 12.5f));
+        descLbl.setForeground(TEXT_MUTED);
+        descLbl.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+        text.add(titleLbl);
+        text.add(descLbl);
+
+        JButton go = styledButton("Open", primary);
+        go.addActionListener(e -> action.run());
+
+        tile.add(text, BorderLayout.CENTER);
+        tile.add(go, BorderLayout.EAST);
+
+        tile.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                action.run();
+            }
+
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                tile.setBackground(BG_SUBTLE);
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                tile.setBackground(BG_CARD);
+            }
+        });
+        return tile;
+    }
+
+    private void logout() {
+        currentUser = null;
+        showLogin();
+    }
+
+    // ---------------------------------------------------------------- report item
+
+    private void showReportForm() {
+        JComboBox<String> type = new JComboBox<>(new String[]{"Lost", "Found"});
+        JTextField name = new JTextField(22);
+        JTextField description = new JTextField(22);
+        JTextField location = new JTextField(22);
+        JTextField date = new JTextField(LocalDate.now().toString(), 22);
+
+        styleCombo(type);
+        styleField(name);
+        styleField(description);
+        styleField(location);
+        styleField(date);
+
+        JPanel fields = plain(new GridBagLayout());
+        GridBagConstraints c = new GridBagConstraints();
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        c.gridx = 0;
+        c.gridy = 0;
+
+        addFormField(fields, c, label("Report type"), type);
+        addFormField(fields, c, label("Item name"), name);
+        addFormField(fields, c, label("Description"), description);
+        addFormField(fields, c, label("Location lost / found"), location);
+        addFormField(fields, c, label("Date (YYYY-MM-DD)"), date);
+
+        JLabel foundItemNote = label("Please hand the found item to the Admin Office before submitting. "
+                + "Approved claims are collected there.");
+        foundItemNote.setForeground(TEXT_MUTED);
+        c.insets = new Insets(8, 0, 4, 0);
+        fields.add(foundItemNote, c);
+        c.gridy++;
+        foundItemNote.setVisible(false);
+        type.addActionListener(e -> {
+            boolean found = "Found".equals(type.getSelectedItem());
+            foundItemNote.setVisible(found);
+            fields.revalidate();
+            fields.repaint();
+        });
+
+        JButton submit = styledButton("Submit Report", true);
+        JButton back = styledButton("Cancel", false);
+        JPanel buttons = buttonRow(submit, back);
+        buttons.setBorder(BorderFactory.createEmptyBorder(14, 0, 0, 0));
+
+        JPanel formCard = card(fields);
+        JPanel container = plain(new BorderLayout());
+        container.add(formCard, BorderLayout.CENTER);
+        container.add(buttons, BorderLayout.SOUTH);
+
+        submit.addActionListener(e -> {
+            ItemType reportType = ItemType.fromLabel((String) type.getSelectedItem());
+            Item candidate = new Item(0, reportType, name.getText().trim(),
+                    description.getText().trim(), location.getText().trim(),
+                    date.getText().trim(), currentUser.getId());
+            try {
+                candidate.validate();
+                data.addItem(reportType, candidate.getName(), candidate.getDescription(),
+                        candidate.getLocation(), candidate.getDate(), currentUser.getId());
+                if (!saveData()) return;
+            } catch (PortalValidationException ex) {
+                JOptionPane.showMessageDialog(frame, ex.getMessage(), "Invalid report",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            JOptionPane.showMessageDialog(frame, "Your report was submitted with status Open.");
+            showHome();
+        });
+        back.addActionListener(e -> showHome());
+
+        JScrollPane scrollPane = new JScrollPane(centered(container));
+        scrollPane.setBorder(null);
+        scrollPane.setOpaque(false);
+        scrollPane.getViewport().setOpaque(false);
+
+        display("Report an Item", "Fill in the details below to submit a report.", scrollPane, null);
+    }
+
+    private void addFormField(JPanel panel, GridBagConstraints c, JLabel lbl, JComponent input) {
+        c.insets = new Insets(6, 0, 4, 0);
+        panel.add(lbl, c);
+        c.gridy++;
+        c.insets = new Insets(0, 0, 8, 0);
+        panel.add(input, c);
+        c.gridy++;
+    }
+
+    private void showHome() {
+        if (currentUser.getRole() == UserRole.ADMIN) showAdminHome();
+        else showStudentHome();
+    }
+
+    // ---------------------------------------------------------------- claim item
+
+    private void showClaimItems() {
+        JTextField search = new JTextField(24);
+        styleField(search);
+        JPanel searchBar = plain(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        searchBar.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
+        searchBar.add(label("Search:"));
+        searchBar.add(search);
+
+        DefaultTableModel model = readOnlyModel(new String[]{
+                "ID", "Item", "Description", "Found at", "Current location",
+                "Reported by", "Reporter ID", "Status"
+        });
+        JTable table = new JTable(model);
+        configureTable(table);
+        hideIdColumn(table);
+
+        Runnable refresh = () -> {
+            model.setRowCount(0);
+            String query = search.getText().trim().toLowerCase(Locale.ROOT);
+            data.getItems().stream()
+                    .filter(i -> i.getType() == ItemType.FOUND)
+                    .filter(i -> i.getStatus() == ItemStatus.OPEN || i.getStatus() == ItemStatus.MATCHED)
+                    .filter(i -> (i.getName() + " " + i.getDescription() + " " + i.getLocation())
+                            .toLowerCase(Locale.ROOT).contains(query))
+                    .forEach(i -> model.addRow(new Object[]{i.getId(), i.getName(), i.getDescription(),
+                            i.getLocation(), currentWhereabouts(i),
+                            i.getReporterId().equalsIgnoreCase(currentUser.getId())
+                                    ? "You" : userWithRole(i.getReporterId()),
+                            userIdForDisplay(i.getReporterId()), i.getStatus()}));
+        };
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { refresh.run(); }
+            public void removeUpdate(DocumentEvent e) { refresh.run(); }
+            public void changedUpdate(DocumentEvent e) { refresh.run(); }
+        });
+        refresh.run();
+
+        JButton claim = styledButton("Claim Selected Item", true);
+        claim.setEnabled(false);
+        JButton back = styledButton("Back", false);
+
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                int row = table.getSelectedRow();
+                boolean canClaim = false;
+                if (row >= 0) {
+                    int itemId = (int) model.getValueAt(table.convertRowIndexToModel(row), 0);
+                    Item selected = findItem(itemId);
+                    canClaim = selected != null
+                            && !selected.getReporterId().equalsIgnoreCase(currentUser.getId())
+                            && !hasRejectedClaim(itemId, currentUser.getId());
+                }
+                claim.setEnabled(canClaim);
+            }
+        });
+        claim.addActionListener(e -> {
+            int row = table.getSelectedRow();
+            if (row < 0) {
+                JOptionPane.showMessageDialog(frame, "Select a found item first.");
+                return;
+            }
+            int itemId = (int) model.getValueAt(table.convertRowIndexToModel(row), 0);
+            Item item = findItem(itemId);
+            if (item == null) return;
+            String proof = JOptionPane.showInputDialog(frame, "Describe proof that this item belongs to you:");
+            if (proof == null) return;
+            try {
+                PortalService.submitClaim(data, item.getId(), currentUser.getId(), proof.trim());
+                if (!saveData()) return;
+            } catch (PortalValidationException ex) {
+                JOptionPane.showMessageDialog(frame, ex.getMessage(), "Invalid claim", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            JOptionPane.showMessageDialog(frame, "Claim submitted. Its status is Pending.");
+            showClaimItems();
+        });
+        back.addActionListener(e -> showStudentHome());
+
+        JPanel actions = buttonRow(claim, back);
+        actions.setBorder(BorderFactory.createEmptyBorder(14, 0, 0, 0));
+        JPanel content = plain(new BorderLayout(8, 8));
+        content.add(searchBar, BorderLayout.NORTH);
+        content.add(scroll(table), BorderLayout.CENTER);
+        content.add(actions, BorderLayout.SOUTH);
+
+        display("Claim a Found Item", "Select an item from the list to submit a claim.", content, null);
+    }
+
+    private boolean hasRejectedClaim(int itemId, String claimantId) {
+        return PortalService.hasRejectedClaim(data, itemId, claimantId);
+    }
+
+    // ---------------------------------------------------------------- my reports
+
+    private void showMyReports() {
+        DefaultTableModel reports = readOnlyModel(new String[]{
+                "Type", "Item", "Description", "Location", "Date", "Reported by", "Reporter ID", "Status"
+        });
+        data.getItems().stream().filter(i -> i.getReporterId().equalsIgnoreCase(currentUser.getId())).forEach(i -> {
+            String status = i.getStatus().toString();
+            if (i.getType() == ItemType.LOST && i.getStatus() == ItemStatus.MATCHED) {
+                status = "Matched: your item may have been found";
+            }
+            reports.addRow(new Object[]{i.getType().getLabel(), i.getName(), i.getDescription(),
+                    i.getLocation(), i.getDate(), "You", userIdForDisplay(i.getReporterId()), status});
+        });
+
+        DefaultTableModel myClaims = readOnlyModel(new String[]{
+                "Item", "Proof", "Claim status", "Claimant ID", "Pickup location"
+        });
+        data.getClaims().stream().filter(c -> c.getClaimantId().equalsIgnoreCase(currentUser.getId()))
+                .forEach(claim -> {
+            Item item = findItem(claim.getItemId());
+            myClaims.addRow(new Object[]{item == null ? "(deleted item)" : item.getName(),
+                    claim.getProof(), claim.getStatus(), currentUser.getId(),
+                    claim.getStatus() == ClaimStatus.APPROVED ? "Admin Office" : ""});
+        });
+
+        JPanel content = plain(new BorderLayout(8, 8));
+        JPanel tables = plain(new GridLayout(2, 1, 16, 16));
+        tables.add(labeledTable("My Item Reports", reports));
+        tables.add(labeledTable("My Claims", myClaims));
+        content.add(tables, BorderLayout.CENTER);
+
+        JButton back = styledButton("Back", false);
+        back.addActionListener(e -> showStudentHome());
+        JPanel actions = buttonRow(back);
+        actions.setBorder(BorderFactory.createEmptyBorder(14, 0, 0, 0));
+        content.add(actions, BorderLayout.SOUTH);
+
+        display("My Reports & Claims", "Track items you reported and claims you submitted.", content, null);
+    }
+
+    private JPanel labeledTable(String title, DefaultTableModel model) {
+        JPanel panel = plain(new BorderLayout(4, 8));
+        JLabel heading = label(title);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 14.5f));
+        panel.add(heading, BorderLayout.NORTH);
+        JTable table = new JTable(model);
+        configureTable(table);
+        panel.add(scroll(table), BorderLayout.CENTER);
+        return panel;
+    }
+
+    // ---------------------------------------------------------------- manage items (admin)
+
+    private void showManageItems() {
+        JTextField search = new JTextField(22);
+        styleField(search);
+        JPanel searchBar = plain(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        searchBar.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
+        searchBar.add(label("Search:"));
+        searchBar.add(search);
+
+        DefaultTableModel model = readOnlyModel(new String[]{
+                "ID", "Type", "Item", "Description", "Location", "Date", "Current location",
+                "Status", "Reported by", "Reporter ID"
+        });
+        JTable table = new JTable(model);
+        configureTable(table);
+        hideIdColumn(table);
+
+        Runnable refresh = () -> {
+            model.setRowCount(0);
+            String query = search.getText().trim().toLowerCase(Locale.ROOT);
+            data.getItems().stream()
+                    .filter(i -> (i.getName() + " " + i.getType().getLabel() + " " + i.getDescription() + " "
+                            + i.getLocation() + " " + userWithRole(i.getReporterId()) + " " + i.getReporterId() + " "
+                            + currentWhereabouts(i))
+                            .toLowerCase(Locale.ROOT).contains(query))
+                    .forEach(i -> model.addRow(new Object[]{i.getId(), i.getType().getLabel(),
+                            i.getName(), i.getDescription(), i.getLocation(), i.getDate(),
+                            currentWhereabouts(i), i.getStatus(),
+                            userWithRole(i.getReporterId()), userIdForDisplay(i.getReporterId())}));
+        };
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { refresh.run(); }
+            public void removeUpdate(DocumentEvent e) { refresh.run(); }
+            public void changedUpdate(DocumentEvent e) { refresh.run(); }
+        });
+        refresh.run();
+
+        JButton match = styledButton("Match Lost & Found", true);
+        JButton unmatch = styledButton("Unmatch Selected", false);
+        JButton edit = styledButton("Edit Selected", false);
+        JButton delete = styledButton("Delete Selected", false);
+        JButton back = styledButton("Back", false);
+
+        match.addActionListener(e -> matchItems(refresh));
+        unmatch.addActionListener(e -> {
+            Item selected = selectedItem(table, model);
+            if (selected == null) return;
+            if (selected.getStatus() != ItemStatus.MATCHED) {
+                JOptionPane.showMessageDialog(frame, "Select a matched report to unmatch.");
+                return;
+            }
+            int confirm = JOptionPane.showConfirmDialog(frame,
+                    "Remove the match between the linked lost and found reports?",
+                    "Confirm unmatch", JOptionPane.YES_NO_OPTION);
+            if (confirm != JOptionPane.YES_OPTION) return;
+            try {
+                PortalService.unmatchReport(data, selected);
+            } catch (PortalValidationException ex) {
+                JOptionPane.showMessageDialog(frame, ex.getMessage(), "Cannot unmatch report",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            saveData();
+            refresh.run();
+        });
+        edit.addActionListener(e -> {
+            Item selected = selectedItem(table, model);
+            if (selected == null) return;
+            if (selected.getStatus() == ItemStatus.CLAIMED) {
+                JOptionPane.showMessageDialog(frame, "Claimed items cannot be edited.");
+                return;
+            }
+            if (selected.getStatus() == ItemStatus.CLAIM_REQUESTED) {
+                JOptionPane.showMessageDialog(frame, "Resolve the pending claim before editing this item.");
+                return;
+            }
+            Integer linkedItemId = selected.getMatchedItemId();
+            if (linkedItemId != null && data.getClaims().stream().anyMatch(claim ->
+                    claim.getItemId() == linkedItemId && claim.getStatus() == ClaimStatus.PENDING)) {
+                JOptionPane.showMessageDialog(frame,
+                        "Resolve the pending claim before editing a report linked to that item.");
+                return;
+            }
+            editItem(selected);
+            saveData();
+            refresh.run();
+        });
+        delete.addActionListener(e -> {
+            Item selected = selectedItem(table, model);
+            if (selected == null) return;
+            if (selected.getStatus() == ItemStatus.CLAIM_REQUESTED) {
+                JOptionPane.showMessageDialog(frame, "Resolve the pending claim before deleting this item.");
+                return;
+            }
+            if (selected.getStatus() == ItemStatus.CLAIMED) {
+                JOptionPane.showMessageDialog(frame, "Claimed items cannot be deleted.");
+                return;
+            }
+            int confirm = JOptionPane.showConfirmDialog(frame,
+                    "Delete \"" + selected.getName() + "\"? Related claims will remain visible as deleted-item claims.",
+                    "Confirm deletion", JOptionPane.YES_NO_OPTION);
+            if (confirm == JOptionPane.YES_OPTION) {
+                if (selected.getMatchedItemId() != null) {
+                    try {
+                        PortalService.unmatchReport(data, selected);
+                    } catch (PortalValidationException ex) {
+                        JOptionPane.showMessageDialog(frame, ex.getMessage(), "Cannot delete report",
+                                JOptionPane.WARNING_MESSAGE);
+                        return;
+                    }
+                }
+                data.removeItem(selected);
+                saveData();
+                refresh.run();
+            }
+        });
+        back.addActionListener(e -> showAdminHome());
+
+        JPanel actions = buttonRow(match, unmatch, edit, delete, back);
+        actions.setBorder(BorderFactory.createEmptyBorder(14, 0, 0, 0));
+        JPanel content = plain(new BorderLayout(8, 8));
+        content.add(searchBar, BorderLayout.NORTH);
+        content.add(scroll(table), BorderLayout.CENTER);
+        content.add(actions, BorderLayout.SOUTH);
+
+        display("Manage All Items", "Link matching reports, update details, or remove entries.", content, null);
+    }
+
+    private Item selectedItem(JTable table, DefaultTableModel model) {
+        int row = table.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(frame, "Select an item first.");
+            return null;
+        }
+        int itemId = (int) model.getValueAt(table.convertRowIndexToModel(row), 0);
+        return findItem(itemId);
+    }
+
+    private void matchItems(Runnable refresh) {
+        List<Item> lost = data.getItems().stream()
+                .filter(i -> i.getType() == ItemType.LOST && i.getStatus() == ItemStatus.OPEN)
+                .collect(Collectors.toList());
+        List<Item> found = data.getItems().stream()
+                .filter(i -> i.getType() == ItemType.FOUND && i.getStatus() == ItemStatus.OPEN)
+                .collect(Collectors.toList());
+        if (lost.isEmpty() || found.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, "There must be an Open lost report and an Open found report to match.");
+            return;
+        }
+        JComboBox<Item> lostChoice = new JComboBox<>(lost.toArray(new Item[0]));
+        JComboBox<Item> foundChoice = new JComboBox<>(found.toArray(new Item[0]));
+        JPanel form = new JPanel(new GridLayout(0, 1, 5, 5));
+        form.add(new JLabel("Select the lost report"));
+        form.add(lostChoice);
+        form.add(new JLabel("Select the found item"));
+        form.add(foundChoice);
+        int result = JOptionPane.showConfirmDialog(frame, form, "Match Reports",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result == JOptionPane.OK_OPTION) {
+            Item lostItem = (Item) lostChoice.getSelectedItem();
+            Item foundItem = (Item) foundChoice.getSelectedItem();
+            if (lostItem == foundItem) {
+                JOptionPane.showMessageDialog(frame, "Choose two different reports.");
+                return;
+            }
+            try {
+                PortalService.matchReports(lostItem, foundItem);
+            } catch (PortalValidationException ex) {
+                JOptionPane.showMessageDialog(frame, ex.getMessage(), "Cannot match reports",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            saveData();
+            refresh.run();
+        }
+    }
+
+    private void editItem(Item item) {
+        JTextField name = new JTextField(item.getName());
+        JTextField description = new JTextField(item.getDescription());
+        JTextField location = new JTextField(item.getLocation());
+        JTextField date = new JTextField(item.getDate());
+
+        JPanel form = new JPanel(new GridLayout(0, 2, 6, 6));
+        form.add(new JLabel("Item name")); form.add(name);
+        form.add(new JLabel("Description")); form.add(description);
+        form.add(new JLabel("Location")); form.add(location);
+        form.add(new JLabel("Date (YYYY-MM-DD)")); form.add(date);
+        if (item.getType() == ItemType.FOUND) {
+            form.add(new JLabel("Pickup location"));
+            form.add(new JLabel("Admin Office"));
+        }
+
+        int result = JOptionPane.showConfirmDialog(frame, form, "Edit Item",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) return;
+        Item candidate = new Item(item.getId(), item.getType(), name.getText(), description.getText(),
+                location.getText(), date.getText(), item.getReporterId());
+        try {
+            candidate.validate();
+        } catch (PortalValidationException ex) {
+            JOptionPane.showMessageDialog(frame, ex.getMessage(), "Invalid item", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        item.updateDetails(candidate.getName(), candidate.getDescription(),
+                candidate.getLocation(), candidate.getDate());
+    }
+
+    // ---------------------------------------------------------------- review claims (admin)
+
+    private void showClaims() {
+        DefaultTableModel model = readOnlyModel(new String[]{
+                "ID", "Item", "Claimed by", "Claimant ID", "Proof", "Status"
+        });
+        JTable table = new JTable(model);
+        configureTable(table);
+        hideIdColumn(table);
+        refreshClaims(model);
+
+        JButton approve = styledButton("Approve Claim", true);
+        JButton reject = styledButton("Reject Claim", false);
+        JButton back = styledButton("Back", false);
+        approve.addActionListener(e -> updateClaim(table, model, true));
+        reject.addActionListener(e -> updateClaim(table, model, false));
+        back.addActionListener(e -> showAdminHome());
+
+        JPanel actions = buttonRow(approve, reject, back);
+        actions.setBorder(BorderFactory.createEmptyBorder(14, 0, 0, 0));
+        JPanel content = plain(new BorderLayout(8, 8));
+        content.add(scroll(table), BorderLayout.CENTER);
+        content.add(actions, BorderLayout.SOUTH);
+
+        display("Review Pending Claims", "Verify proof of ownership before approving a claim.", content, null);
+    }
+
+    private void refreshClaims(DefaultTableModel model) {
+        model.setRowCount(0);
+        data.getClaims().stream().filter(c -> c.getStatus() == ClaimStatus.PENDING).forEach(c -> {
+            Item item = findItem(c.getItemId());
+            model.addRow(new Object[]{c.getId(), item == null ? "(deleted item)" : item.getName(),
+                    userWithRole(c.getClaimantId()), userIdForDisplay(c.getClaimantId()),
+                    c.getProof(), c.getStatus()});
+        });
+    }
+
+    private void updateClaim(JTable table, DefaultTableModel model, boolean approve) {
+        int row = table.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(frame, "Select a pending claim first.");
+            return;
+        }
+        int claimId = (int) model.getValueAt(table.convertRowIndexToModel(row), 0);
+        Claim claim = data.findClaim(claimId);
+        if (claim == null || claim.getStatus() != ClaimStatus.PENDING) return;
+        Item item = findItem(claim.getItemId());
+        if (item == null) {
+            JOptionPane.showMessageDialog(frame, "This claim's item was deleted. The claim cannot be approved.");
+            return;
+        }
+        try {
+            PortalService.reviewClaim(data, claim, approve);
+        } catch (PortalValidationException ex) {
+            JOptionPane.showMessageDialog(frame, ex.getMessage(), "Cannot review claim",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        saveData();
+        refreshClaims(model);
+    }
+
+    // ---------------------------------------------------------------- statistics (admin)
+
+    private void showStatistics() {
+        long lost = data.getItems().stream().filter(i -> i.getType() == ItemType.LOST).count();
+        long found = data.getItems().stream().filter(i -> i.getType() == ItemType.FOUND).count();
+        long matched = data.getItems().stream()
+                .filter(i -> i.getType() == ItemType.LOST && i.getStatus() == ItemStatus.MATCHED).count();
+        long claimed = data.getItems().stream()
+                .filter(i -> i.getType() == ItemType.FOUND && i.getStatus() == ItemStatus.CLAIMED).count();
+        long pending = data.getClaims().stream().filter(c -> c.getStatus() == ClaimStatus.PENDING).count();
+
+        JPanel grid = plain(new GridLayout(0, 3, 14, 14));
+        grid.add(statCard("Lost Reports", lost));
+        grid.add(statCard("Found Reports", found));
+        grid.add(statCard("Matched Reports", matched));
+        grid.add(statCard("Claimed Items", claimed));
+        grid.add(statCard("Pending Claims", pending));
+
+        JButton back = styledButton("Back", false);
+        back.addActionListener(e -> showAdminHome());
+        JPanel actions = buttonRow(back);
+        actions.setBorder(BorderFactory.createEmptyBorder(18, 0, 0, 0));
+
+        JPanel container = plain(new BorderLayout());
+        container.setPreferredSize(new Dimension(560, 290));
+        container.add(grid, BorderLayout.CENTER);
+        container.add(actions, BorderLayout.SOUTH);
+
+        display("Portal Statistics", "Overview of current reports and claims.", centered(container), null);
+    }
+
+    private JPanel statCard(String title, long value) {
+        JPanel box = plain(null);
+        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
+
+        JLabel num = new JLabel(String.valueOf(value));
+        num.setFont(num.getFont().deriveFont(Font.BOLD, 28f));
+        num.setForeground(PRIMARY);
+
+        JLabel lbl = new JLabel(title);
+        lbl.setFont(lbl.getFont().deriveFont(Font.PLAIN, 13f));
+        lbl.setForeground(TEXT_MUTED);
+        lbl.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+
+        box.add(num);
+        box.add(lbl);
+        return card(box);
+    }
+
+    // ---------------------------------------------------------------- tables
+
+    private DefaultTableModel readOnlyModel(String[] columns) {
+        return new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+    }
+
+    private void configureTable(JTable table) {
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
+        WrappedCellRenderer renderer = new WrappedCellRenderer();
+        table.setDefaultRenderer(Object.class, renderer);
+        table.setDefaultRenderer(String.class, renderer);
+        table.setDefaultRenderer(Integer.class, renderer);
+        table.setBackground(Color.WHITE);
+        table.setForeground(TEXT_DARK);
+        table.setSelectionBackground(ROW_SELECTED);
+        table.setSelectionForeground(TEXT_DARK);
+        table.setGridColor(BORDER_LIGHT);
+        table.setShowVerticalLines(false);
+        table.setShowHorizontalLines(true);
+        table.setIntercellSpacing(new Dimension(0, 1));
+        table.setFillsViewportHeight(true);
+        table.setRowHeight(36);
+        table.getTableHeader().setDefaultRenderer(new StyledHeaderRenderer());
+        table.getTableHeader().setPreferredSize(new Dimension(
+                table.getTableHeader().getPreferredSize().width, 38));
+        table.getTableHeader().setReorderingAllowed(false);
+        for (int column = 0; column < table.getColumnCount(); column++) {
+            String name = table.getColumnName(column);
+            table.getColumnModel().getColumn(column).setPreferredWidth(columnWidth(name));
+        }
+        table.getModel().addTableModelListener(e ->
+                SwingUtilities.invokeLater(() -> adjustRowHeights(table)));
+        SwingUtilities.invokeLater(() -> adjustRowHeights(table));
+    }
+
+    private int columnWidth(String name) {
+        switch (name) {
+            case "ID":
+                return 0;
+            case "Type":
+                return 75;
+            case "Item":
+                return 160;
+            case "Description":
+            case "Proof":
+                return 280;
+            case "Location":
+            case "Found at":
+            case "Current location":
+                return 185;
+            case "Date":
+                return 105;
+            case "Reported by":
+            case "Claimed by":
+                return 165;
+            case "Reporter ID":
+            case "Claimant ID":
+                return 105;
+            case "Status":
+            case "Claim status":
+                return 165;
+            default:
+                return 130;
+        }
+    }
+
+    private void adjustRowHeights(JTable table) {
+        for (int row = 0; row < table.getRowCount(); row++) {
+            int rowHeight = 36;
+            for (int column = 0; column < table.getColumnCount(); column++) {
+                Component renderer = table.prepareRenderer(table.getCellRenderer(row, column), row, column);
+                renderer.setSize(table.getColumnModel().getColumn(column).getWidth(), Short.MAX_VALUE);
+                rowHeight = Math.max(rowHeight, renderer.getPreferredSize().height + 10);
+            }
+            table.setRowHeight(row, rowHeight);
+        }
+    }
+
+    private void hideIdColumn(JTable table) {
+        table.getColumnModel().getColumn(0).setMinWidth(0);
+        table.getColumnModel().getColumn(0).setMaxWidth(0);
+        table.getColumnModel().getColumn(0).setPreferredWidth(0);
+    }
+
+    private static class WrappedCellRenderer extends JTextArea implements TableCellRenderer {
+        private static final long serialVersionUID = 1L;
+
+        WrappedCellRenderer() {
+            setLineWrap(true);
+            setWrapStyleWord(true);
+            setOpaque(true);
+            setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                       boolean focused, int row, int column) {
+            setText(value == null ? "" : value.toString());
+            setFont(table.getFont().deriveFont(Font.PLAIN, 13f));
+            Color rowBackground = row % 2 == 0 ? Color.WHITE : ROW_ALT;
+            setBackground(selected ? table.getSelectionBackground() : rowBackground);
+            setForeground(selected ? table.getSelectionForeground() : table.getForeground());
+            return this;
+        }
+    }
+
+    private static class StyledHeaderRenderer extends DefaultTableCellRenderer {
+        private static final long serialVersionUID = 1L;
+
+        StyledHeaderRenderer() {
+            setOpaque(true);
+            setBackground(BG_SUBTLE);
+            setForeground(TEXT_DARK);
+            setFont(getFont().deriveFont(Font.BOLD, 12.5f));
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_INPUT),
+                    BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                       boolean focused, int row, int column) {
+            super.getTableCellRendererComponent(table, value, selected, focused, row, column);
+            setBackground(BG_SUBTLE);
+            setForeground(TEXT_DARK);
+            setHorizontalAlignment(LEFT);
+            return this;
+        }
+    }
+
+    // ---------------------------------------------------------------- data helpers
+
+    private Item findItem(int id) {
+        return data.findItem(id);
+    }
+
+    private String currentWhereabouts(Item item) {
+        return item.getType() == ItemType.FOUND ? "Admin Office" : "N/A";
+    }
+
+    private static void linkItems(PortalData target, int lostId, int foundId, ItemStatus status) {
+        Item lost = target.findItem(lostId);
+        Item found = target.findItem(foundId);
+        if (lost == null || found == null) {
+            throw new IllegalStateException("Demo item pair is incomplete.");
+        }
+        lost.setStatus(status);
+        found.setStatus(status);
+        lost.setMatchedItemId(found.getId());
+        found.setMatchedItemId(lost.getId());
+    }
+
+    private String userWithRole(String id) {
+        User user = data.getUsers().stream()
+                .filter(candidate -> candidate.getId().equalsIgnoreCase(id))
+                .findFirst()
+                .orElse(null);
+        return user == null || user.getRole() == UserRole.ADMIN
+                ? id : user.getName() + " (" + user.getRole().getLabel() + ")";
+    }
+
+    private String userIdForDisplay(String id) {
+        User user = data.getUsers().stream()
+                .filter(candidate -> candidate.getId().equalsIgnoreCase(id))
+                .findFirst()
+                .orElse(null);
+        return user == null || user.getRole() == UserRole.ADMIN ? "N/A" : user.getId();
+    }
+
+    public static void main(String[] args) {
+        UIManager.put("swing.boldMetal", Boolean.FALSE);
+        try {
+            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+        } catch (Exception ignored) {
+            // fall back to the default look and feel
+        }
+        UIManager.put("OptionPane.background", Color.WHITE);
+        UIManager.put("Panel.background", Color.WHITE);
+        UIManager.put("ComboBox.background", Color.WHITE);
+        UIManager.put("ComboBox.selectionBackground", ROW_SELECTED);
+        UIManager.put("ComboBox.selectionForeground", TEXT_DARK);
+        SwingUtilities.invokeLater(LostAndFoundPortal::new);
+    }
+}
