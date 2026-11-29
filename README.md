@@ -1,10 +1,10 @@
 # Campus Lost & Found Portal
 
-A small Java Swing project for reporting lost and found items, matching reports, and reviewing ownership claims.
+A Java Swing desktop application for reporting campus lost and found items, reviewing possible matches, and handling ownership claims. Found items are kept at the Admin Office for collection.
 
-## Run
+## Run the application
 
-Open a terminal in this folder and run:
+From the project directory, use Java's standard compiler and runtime:
 
 ```text
 mkdir build
@@ -12,22 +12,28 @@ javac -d build *.java
 java -cp build lostfound
 ```
 
-The project uses only the Java standard library. Compiled `.class` files go in `build` instead of cluttering the source folder. The login screen shows the main demo admin and student accounts.
+The project has no third-party dependencies. The login screen displays the main demo admin and student credentials. Other demo accounts and sample reports are created automatically on the first run.
 
-On first launch, the app creates demo data and saves it to `portal-data.ser` in the current folder. Later changes are saved there too. To reset the demo data, close the app and delete that file.
+The application saves accounts, reports, matches, and claims to `portal-data.ser` in the working directory. Keep this file to preserve changes; delete it while the app is closed to reset the data to the demo set. The optional images are loaded from the `images` folder.
 
-An optional banner image can be placed at `images/banner.jpg`.
+## What the application does
 
-## Main workflow
+- Students, faculty, and staff can register with a unique ID and sign in.
+- Users can submit lost or found reports and view their own reports and claims.
+- Students can browse available found items, submit proof of ownership, and optionally link a claim to one of their lost reports.
+- From **My Reports & Claims**, a student can select a matched lost report, review the paired found item's details, and submit a claim.
+- Admins can add reports, match or unmatch reports, edit or remove eligible records, review claims, and view statistics.
+- Approved claims mark the found item as claimed and show that it is ready for collection at the Admin Office.
 
-Students and other registered users can report lost or found items. Found items are collected at the Admin Office. Users can claim found items directly or select a Matched lost report in My Reports to view its paired found report and submit proof. An admin can review claims and update reports; approving a claim marks the linked lost report as claimed and shows the Admin Office collection note.
+## Important Java concepts
 
-## Java concepts demonstrated
+- **Swing GUI:** `lostfound` builds the windows, forms, tables, buttons, and dashboard screens. Button listeners respond to user actions.
+- **Encapsulation:** `User`, `Item`, and `Claim` keep their data in private fields and expose methods for reading or updating it.
+- **Inheritance and polymorphism:** abstract `User` defines shared account information; `StudentUser`, `FacultyUser`, `StaffUser`, and `AdminUser` provide role-specific behavior. `UserFactory` creates the appropriate user type.
+- **Interfaces:** `Validatable` gives account, item, and claim classes a common validation method. `PortalRepository` defines the persistence operations.
+- **Enums:** `UserRole`, `ItemType`, `ItemStatus`, and `ClaimStatus` represent the application's fixed roles and states.
+- **Exception handling:** `PortalValidationException` reports invalid user input and workflow actions; the repository reports file I/O and saved-data loading errors.
+- **Collections and file handling:** `PortalData` stores users, items, and claims in Java collections. `FilePortalRepository` saves and loads them using Java object serialization.
+- **Separation of responsibilities:** `PortalService` contains matching and claim workflow rules, while `lostfound` manages the Swing interface and `PortalData` manages stored records.
 
-- **Encapsulation and enums:** private model fields with getters/update methods, plus enums for roles, item types, and statuses.
-- **Inheritance and polymorphism:** abstract `User` with student, faculty, staff, and admin subclasses.
-- **Interface and custom exception:** `Validatable` and `PortalValidationException`.
-- **Collections and file handling:** `PortalData` stores the records, and `PortalRepository` / `FilePortalRepository` load and save them using Java serialization.
-- **Separation of responsibilities:** Swing screens are in `lostfound`; claim and matching rules are in `PortalService`.
-
-The serialized file is intended for a local classroom prototype, not production use.
+This is a local educational prototype. Its serialized data file and demo passwords are not intended for production use.
