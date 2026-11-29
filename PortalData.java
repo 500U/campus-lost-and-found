@@ -36,7 +36,11 @@ public final class PortalData implements Serializable {
     }
 
     public Claim addClaim(int itemId, String claimantId, String proof) {
-        Claim claim = new Claim(nextClaimId++, itemId, claimantId, proof);
+        return addClaim(itemId, claimantId, proof, null);
+    }
+
+    public Claim addClaim(int itemId, String claimantId, String proof, Integer linkedLostReportId) {
+        Claim claim = new Claim(nextClaimId++, itemId, claimantId, proof, linkedLostReportId);
         claims.add(claim);
         return claim;
     }

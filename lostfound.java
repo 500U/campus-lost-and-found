@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-public class LostAndFoundPortal {
+public class lostfound {
     // Soft campus palette with teal accents
     private static final Color BG_PAGE = new Color(244, 248, 250);
     private static final Color BG_CARD = Color.WHITE;
@@ -42,7 +42,7 @@ public class LostAndFoundPortal {
     private final PortalData data;
     private User currentUser;
 
-    public LostAndFoundPortal() {
+    public lostfound() {
         data = loadData();
 
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -246,7 +246,7 @@ public class LostAndFoundPortal {
                 BorderFactory.createEmptyBorder(5, 10, 5, 10)));
     }
 
-    private void styleCombo(JComboBox<String> combo) {
+    private void styleCombo(JComboBox<?> combo) {
         combo.setPreferredSize(new Dimension(320, 36));
         combo.setBackground(Color.WHITE);
         combo.setForeground(TEXT_DARK);
@@ -521,44 +521,108 @@ public class LostAndFoundPortal {
     private void showStudentHome() {
         JPanel actions = plain(new GridLayout(0, 1, 0, 12));
         actions.add(actionTile("Report an Item",
-                "Submit a lost item report or log an item you found.", false, this::showReportForm));
+                "Report an item lost or found on campus.", false, this::showReportForm));
         actions.add(actionTile("Claim a Found Item",
-                "Search found items and submit proof of ownership.", false, this::showClaimItems));
+                "Browse found items and submit ownership proof.", false, this::showClaimItems));
         actions.add(actionTile("My Reports & Claims",
-                "Check the status of your reports and claim requests.", false, this::showMyReports));
+                "Track your reports and claim requests.", false, this::showMyReports));
 
         JButton logoutBtn = styledButton("Logout", false);
         logoutBtn.addActionListener(e -> logout());
 
-        JPanel actionSection = dashboardActionSection("QUICK ACTIONS", actions);
+        JPanel dashboardColumns = plain(new GridLayout(1, 2, 18, 0));
+        dashboardColumns.add(dashboardActionSection("QUICK ACTIONS", actions));
+        dashboardColumns.add(recentFoundPanel());
+
         JPanel container = plain(new BorderLayout(0, 20));
-        container.setPreferredSize(new Dimension(760, 455));
+        container.setPreferredSize(new Dimension(900, 455));
         container.add(dashboardHero("STUDENT SPACE", "Lost something? Let's get it back.",
                 "Report an item, browse discoveries, and keep track of your claims."), BorderLayout.NORTH);
-        container.add(actionSection, BorderLayout.CENTER);
+        container.add(dashboardColumns, BorderLayout.CENTER);
 
         display("Welcome, " + currentUser.getName(),
                 currentUser.getRole().getLabel() + "  •  ID " + currentUser.getId(),
                 centered(container), logoutBtn);
     }
 
+    private JPanel recentFoundPanel() {
+        JPanel content = plain(new BorderLayout(0, 12));
+        JLabel heading = new JLabel("Recently Found Items");
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 16f));
+        heading.setForeground(TEXT_DARK);
+        content.add(heading, BorderLayout.NORTH);
+
+        JPanel items = plain(new GridLayout(0, 1, 0, 8));
+        List<Item> recentItems = data.getItems().stream()
+                .filter(item -> item.getType() == ItemType.FOUND)
+                .filter(item -> item.getStatus() == ItemStatus.OPEN || item.getStatus() == ItemStatus.MATCHED)
+                .sorted((first, second) -> second.getDate().compareTo(first.getDate()))
+                .limit(3)
+                .collect(Collectors.toList());
+        if (recentItems.isEmpty()) {
+            JLabel empty = new JLabel("<html>No recently found items.<br>Check back later.</html>");
+            empty.setForeground(TEXT_MUTED);
+            items.add(empty);
+        } else {
+            for (Item item : recentItems) items.add(recentFoundRow(item));
+        }
+        content.add(items, BorderLayout.CENTER);
+
+        JButton viewAll = styledButton("View All  >", true);
+        viewAll.addActionListener(event -> showClaimItems());
+        JPanel footer = plain(new BorderLayout());
+        footer.add(viewAll, BorderLayout.EAST);
+        content.add(footer, BorderLayout.SOUTH);
+        return card(content);
+    }
+
+    private JPanel recentFoundRow(Item item) {
+        JPanel row = new JPanel(new BorderLayout(10, 0));
+        row.setOpaque(true);
+        row.setBackground(new Color(247, 250, 250));
+        row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 3, 0, 0, ACCENT),
+                BorderFactory.createEmptyBorder(7, 10, 7, 10)));
+
+        JLabel name = new JLabel(item.getName());
+        name.setFont(name.getFont().deriveFont(Font.BOLD, 13f));
+        name.setForeground(TEXT_DARK);
+        JLabel details = new JLabel(item.getLocation() + "  •  " + item.getDate());
+        details.setFont(details.getFont().deriveFont(Font.PLAIN, 11.5f));
+        details.setForeground(TEXT_MUTED);
+        JPanel copy = plain(new GridLayout(2, 1, 0, 3));
+        copy.add(name);
+        copy.add(details);
+        JLabel pickup = new JLabel("ADMIN OFFICE");
+        pickup.setFont(pickup.getFont().deriveFont(Font.BOLD, 9f));
+        pickup.setForeground(PRIMARY);
+        pickup.setOpaque(true);
+        pickup.setBackground(ACCENT_PALE);
+        pickup.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+        row.add(copy, BorderLayout.CENTER);
+        row.add(pickup, BorderLayout.EAST);
+        row.setPreferredSize(new Dimension(320, 52));
+        row.setMinimumSize(new Dimension(220, 52));
+        return row;
+    }
+
     private void showAdminHome() {
-        JPanel actions = plain(new GridLayout(2, 2, 12, 12));
+        JPanel actions = plain(new GridLayout(2, 2, 14, 14));
         actions.add(actionTile("Report an Item",
-                "Log a lost or found item into the portal.", false, this::showReportForm));
+                "Add lost or found item records.", false, this::showReportForm));
         actions.add(actionTile("Review Claims",
-                "Approve or reject pending ownership claims.", false, this::showClaims));
+                "Approve or reject ownership claims.", false, this::showClaims));
         actions.add(actionTile("Manage All Items",
-                "Search, match, edit, or remove portal items.", false, this::showManageItems));
+                "Search, match, edit, or remove items.", false, this::showManageItems));
         actions.add(actionTile("Statistics",
-                "View summary counts of reports and claims.", false, this::showStatistics));
+                "View report and claim totals.", false, this::showStatistics));
 
         JButton logoutBtn = styledButton("Logout", false);
         logoutBtn.addActionListener(e -> logout());
 
         JPanel actionSection = dashboardActionSection("PORTAL TOOLS", actions);
         JPanel container = plain(new BorderLayout(0, 20));
-        container.setPreferredSize(new Dimension(760, 390));
+        container.setPreferredSize(new Dimension(900, 390));
         container.add(dashboardHero("ADMIN CONSOLE", "A better view of campus lost & found.",
                 "Review claims, connect reports, and keep items moving to their owners."), BorderLayout.NORTH);
         container.add(actionSection, BorderLayout.CENTER);
@@ -668,32 +732,35 @@ public class LostAndFoundPortal {
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(BORDER_LIGHT),
                         BorderFactory.createMatteBorder(0, 3, 0, 0, ACCENT)),
-                BorderFactory.createEmptyBorder(15, 16, 15, 16)));
+                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
         tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-        JLabel mark = new JLabel(tileMark(title), SwingConstants.CENTER);
-        mark.setFont(mark.getFont().deriveFont(Font.BOLD, 13f));
-        mark.setForeground(PRIMARY);
-        mark.setOpaque(true);
-        mark.setBackground(ACCENT_PALE);
-        mark.setBorder(BorderFactory.createEmptyBorder(10, 11, 10, 11));
+        JPanel iconSlot = new JPanel(new BorderLayout());
+        iconSlot.setOpaque(false);
+        iconSlot.setPreferredSize(new Dimension(48, 44));
+        iconSlot.setMinimumSize(new Dimension(48, 44));
+        JPanel iconCenter = new JPanel(new GridBagLayout());
+        iconCenter.setOpaque(false);
+        iconCenter.add(new ActionIcon(actionIconKind(title)));
+        iconSlot.add(iconCenter, BorderLayout.CENTER);
 
         JPanel text = plain(null);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
         JLabel titleLbl = new JLabel(title);
-        titleLbl.setFont(titleLbl.getFont().deriveFont(Font.BOLD, 15f));
+        titleLbl.setFont(titleLbl.getFont().deriveFont(Font.BOLD, 14f));
         titleLbl.setForeground(TEXT_DARK);
         JLabel descLbl = new JLabel("<html>" + description + "</html>");
-        descLbl.setFont(descLbl.getFont().deriveFont(Font.PLAIN, 12.5f));
+        descLbl.setFont(descLbl.getFont().deriveFont(Font.PLAIN, 12f));
         descLbl.setForeground(TEXT_MUTED);
         descLbl.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
         text.add(titleLbl);
         text.add(descLbl);
 
-        JButton go = styledButton("Open  >", primary);
+        JButton go = styledButton("Open", primary);
+        go.setPreferredSize(new Dimension(82, 38));
         go.addActionListener(e -> action.run());
 
-        tile.add(mark, BorderLayout.WEST);
+        tile.add(iconSlot, BorderLayout.WEST);
         tile.add(text, BorderLayout.CENTER);
         tile.add(go, BorderLayout.EAST);
 
@@ -716,11 +783,81 @@ public class LostAndFoundPortal {
         return tile;
     }
 
-    private String tileMark(String title) {
-        String[] words = title.split("\\s+");
-        if (words.length == 1) return words[0].substring(0, 1).toUpperCase(Locale.ROOT);
-        return (words[0].substring(0, 1) + words[words.length - 1].substring(0, 1))
-                .toUpperCase(Locale.ROOT);
+    private String actionIconKind(String title) {
+        if (title.startsWith("Report")) return "report";
+        if (title.startsWith("Claim")) return "search";
+        if (title.startsWith("My Reports")) return "clipboard";
+        if (title.startsWith("Review")) return "check";
+        if (title.startsWith("Manage")) return "box";
+        return "chart";
+    }
+
+    private static final class ActionIcon extends JComponent {
+        private static final long serialVersionUID = 1L;
+        private final String kind;
+
+        private ActionIcon(String kind) {
+            this.kind = kind;
+            setPreferredSize(new Dimension(44, 44));
+            setMinimumSize(new Dimension(44, 44));
+            setMaximumSize(new Dimension(44, 44));
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(ACCENT_PALE);
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), 13, 13);
+            g.setColor(PRIMARY);
+            g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+            switch (kind) {
+                case "report":
+                    g.drawRoundRect(12, 8, 20, 27, 3, 3);
+                    g.drawLine(17, 15, 27, 15);
+                    g.drawLine(17, 20, 27, 20);
+                    g.drawLine(17, 25, 23, 25);
+                    g.drawLine(25, 29, 33, 29);
+                    g.drawLine(29, 25, 29, 33);
+                    break;
+                case "search":
+                    g.drawOval(10, 9, 19, 19);
+                    g.drawLine(25, 25, 34, 34);
+                    g.drawLine(15, 18, 24, 18);
+                    g.drawLine(19, 14, 19, 23);
+                    break;
+                case "clipboard":
+                    g.drawRoundRect(11, 11, 22, 25, 3, 3);
+                    g.drawRoundRect(17, 8, 10, 6, 2, 2);
+                    g.drawLine(16, 20, 27, 20);
+                    g.drawLine(16, 25, 27, 25);
+                    g.drawLine(16, 30, 24, 30);
+                    break;
+                case "check":
+                    g.drawRoundRect(11, 9, 22, 27, 4, 4);
+                    g.drawLine(16, 22, 20, 26);
+                    g.drawLine(20, 26, 28, 17);
+                    g.drawLine(16, 14, 24, 14);
+                    break;
+                case "box":
+                    g.drawRect(10, 12, 24, 22);
+                    g.drawLine(10, 19, 34, 19);
+                    g.drawLine(22, 19, 22, 34);
+                    g.drawLine(10, 12, 22, 19);
+                    g.drawLine(34, 12, 22, 19);
+                    break;
+                default:
+                    g.drawLine(11, 34, 34, 34);
+                    g.drawLine(14, 31, 14, 24);
+                    g.drawLine(21, 31, 21, 17);
+                    g.drawLine(28, 31, 28, 11);
+                    g.drawLine(11, 19, 19, 12);
+                    g.drawLine(19, 12, 26, 16);
+                    g.drawLine(26, 16, 34, 8);
+            }
+            g.dispose();
+        }
     }
 
     private void logout() {
@@ -888,10 +1025,35 @@ public class LostAndFoundPortal {
             int itemId = (int) model.getValueAt(table.convertRowIndexToModel(row), 0);
             Item item = findItem(itemId);
             if (item == null) return;
-            String proof = JOptionPane.showInputDialog(frame, "Describe proof that this item belongs to you:");
-            if (proof == null) return;
+            List<Item> openLostReports = data.getItems().stream()
+                    .filter(report -> report.getType() == ItemType.LOST)
+                    .filter(report -> report.getStatus() == ItemStatus.OPEN)
+                    .filter(report -> report.getReporterId().equalsIgnoreCase(currentUser.getId()))
+                    .collect(Collectors.toList());
+            JComboBox<LostReportChoice> lostReportChoice = new JComboBox<>();
+            lostReportChoice.addItem(new LostReportChoice(null));
+            for (Item report : openLostReports) lostReportChoice.addItem(new LostReportChoice(report));
+            lostReportChoice.setPreferredSize(new Dimension(320, 36));
+            lostReportChoice.setBackground(Color.WHITE);
+            lostReportChoice.setForeground(TEXT_DARK);
+            lostReportChoice.setFont(lostReportChoice.getFont().deriveFont(Font.PLAIN, 13.5f));
+
+            JTextField proof = new JTextField(26);
+            styleField(proof);
+            JPanel claimForm = new JPanel(new GridLayout(0, 1, 5, 5));
+            claimForm.add(new JLabel("Which of your lost reports is this? (optional)"));
+            claimForm.add(lostReportChoice);
+            claimForm.add(new JLabel("Describe proof that this item belongs to you"));
+            claimForm.add(proof);
+            int result = JOptionPane.showConfirmDialog(frame, claimForm, "Claim Found Item",
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (result != JOptionPane.OK_OPTION) return;
+            LostReportChoice selectedReport = (LostReportChoice) lostReportChoice.getSelectedItem();
+            Integer linkedLostReportId = selectedReport == null || selectedReport.getItem() == null
+                    ? null : selectedReport.getItem().getId();
             try {
-                PortalService.submitClaim(data, item.getId(), currentUser.getId(), proof.trim());
+                PortalService.submitClaim(data, item.getId(), currentUser.getId(), proof.getText().trim(),
+                        linkedLostReportId);
                 if (!saveData()) return;
             } catch (PortalValidationException ex) {
                 JOptionPane.showMessageDialog(frame, ex.getMessage(), "Invalid claim", JOptionPane.WARNING_MESSAGE);
@@ -912,6 +1074,23 @@ public class LostAndFoundPortal {
         display("Claim a Found Item", "Select an item from the list to submit a claim.", content, null);
     }
 
+    private static final class LostReportChoice {
+        private final Item item;
+
+        private LostReportChoice(Item item) {
+            this.item = item;
+        }
+
+        private Item getItem() {
+            return item;
+        }
+
+        @Override
+        public String toString() {
+            return item == null ? "No report selected" : item.getName() + " (ID " + item.getId() + ")";
+        }
+    }
+
     private boolean hasRejectedClaim(int itemId, String claimantId) {
         return PortalService.hasRejectedClaim(data, itemId, claimantId);
     }
@@ -920,31 +1099,64 @@ public class LostAndFoundPortal {
 
     private void showMyReports() {
         DefaultTableModel reports = readOnlyModel(new String[]{
-                "Type", "Item", "Description", "Location", "Date", "Reported by", "Reporter ID", "Status"
+                "ID", "Type", "Item", "Description", "Location", "Date", "Reported by", "Reporter ID", "Status"
         });
         data.getItems().stream().filter(i -> i.getReporterId().equalsIgnoreCase(currentUser.getId())).forEach(i -> {
             String status = i.getStatus().toString();
             if (i.getType() == ItemType.LOST && i.getStatus() == ItemStatus.MATCHED) {
                 status = "Matched: your item may have been found";
             }
-            reports.addRow(new Object[]{i.getType().getLabel(), i.getName(), i.getDescription(),
+            reports.addRow(new Object[]{i.getId(), i.getType().getLabel(), i.getName(), i.getDescription(),
                     i.getLocation(), i.getDate(), "You", userIdForDisplay(i.getReporterId()), status});
         });
+        JTable reportsTable = new JTable(reports);
+        configureTable(reportsTable);
+        hideIdColumn(reportsTable);
+        JButton claimMatched = styledButton("Claim Matched Item", true);
+        claimMatched.setEnabled(false);
+        reportsTable.getSelectionModel().addListSelectionListener(event -> {
+            if (event.getValueIsAdjusting()) return;
+            int row = reportsTable.getSelectedRow();
+            Item selected = null;
+            if (row >= 0) {
+                int selectedId = (int) reports.getValueAt(reportsTable.convertRowIndexToModel(row), 0);
+                selected = findItem(selectedId);
+            }
+            claimMatched.setEnabled(selected != null
+                    && selected.getType() == ItemType.LOST
+                    && selected.getStatus() == ItemStatus.MATCHED);
+        });
+        claimMatched.addActionListener(event -> claimMatchedReport(reportsTable, reports));
 
         DefaultTableModel myClaims = readOnlyModel(new String[]{
-                "Item", "Proof", "Claim status", "Claimant ID", "Pickup location"
+                "Item", "Proof", "Claim status", "Claimant ID", "Lost report linked",
+                "Collection note", "Pickup location"
         });
         data.getClaims().stream().filter(c -> c.getClaimantId().equalsIgnoreCase(currentUser.getId()))
                 .forEach(claim -> {
             Item item = findItem(claim.getItemId());
+            Item lostReport = claim.getLinkedLostReportId() == null
+                    ? null : findItem(claim.getLinkedLostReportId());
             myClaims.addRow(new Object[]{item == null ? "(deleted item)" : item.getName(),
                     claim.getProof(), claim.getStatus(), currentUser.getId(),
+                    lostReport == null ? "" : lostReport.getName(),
+                    claim.getStatus() == ClaimStatus.APPROVED
+                            ? "Approved: ready to collect at the Admin Office" : "",
                     claim.getStatus() == ClaimStatus.APPROVED ? "Admin Office" : ""});
         });
 
         JPanel content = plain(new BorderLayout(8, 8));
         JPanel tables = plain(new GridLayout(2, 1, 16, 16));
-        tables.add(labeledTable("My Item Reports", reports));
+        JPanel reportPanel = new JPanel(new BorderLayout(4, 8));
+        reportPanel.setOpaque(false);
+        JLabel reportsHeading = label("My Item Reports");
+        reportsHeading.setFont(reportsHeading.getFont().deriveFont(Font.BOLD, 14.5f));
+        reportPanel.add(reportsHeading, BorderLayout.NORTH);
+        reportPanel.add(scroll(reportsTable), BorderLayout.CENTER);
+        JPanel reportActions = buttonRow(claimMatched);
+        reportActions.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        reportPanel.add(reportActions, BorderLayout.SOUTH);
+        tables.add(reportPanel);
         tables.add(labeledTable("My Claims", myClaims));
         content.add(tables, BorderLayout.CENTER);
 
@@ -955,6 +1167,51 @@ public class LostAndFoundPortal {
         content.add(actions, BorderLayout.SOUTH);
 
         display("My Reports & Claims", "Track items you reported and claims you submitted.", content, null);
+    }
+
+    private void claimMatchedReport(JTable table, DefaultTableModel model) {
+        Item lostReport = selectedItem(table, model);
+        if (lostReport == null || lostReport.getType() != ItemType.LOST
+                || lostReport.getStatus() != ItemStatus.MATCHED
+                || lostReport.getMatchedItemId() == null) {
+            JOptionPane.showMessageDialog(frame, "Select one of your Matched lost reports first.");
+            return;
+        }
+        Item foundItem = findItem(lostReport.getMatchedItemId());
+        if (foundItem == null || foundItem.getType() != ItemType.FOUND
+                || foundItem.getStatus() != ItemStatus.MATCHED
+                || foundItem.getMatchedItemId() == null
+                || foundItem.getMatchedItemId() != lostReport.getId()) {
+            JOptionPane.showMessageDialog(frame, "The matched found report is no longer available.");
+            return;
+        }
+
+        JPanel form = new JPanel(new GridLayout(0, 1, 5, 5));
+        form.add(new JLabel("Matched found item"));
+        form.add(new JLabel("Name: " + foundItem.getName()));
+        form.add(new JLabel("Description: " + foundItem.getDescription()));
+        form.add(new JLabel("Found at: " + foundItem.getLocation()));
+        form.add(new JLabel("Date: " + foundItem.getDate()));
+        form.add(new JLabel("Collect at: " + currentWhereabouts(foundItem)));
+        form.add(new JLabel("Proof of ownership"));
+        JTextField proof = new JTextField(28);
+        styleField(proof);
+        form.add(proof);
+
+        int result = JOptionPane.showConfirmDialog(frame, form, "Claim Matched Item",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) return;
+        try {
+            PortalService.submitClaim(data, foundItem.getId(), currentUser.getId(),
+                    proof.getText().trim(), lostReport.getId());
+            if (!saveData()) return;
+        } catch (PortalValidationException ex) {
+            JOptionPane.showMessageDialog(frame, ex.getMessage(), "Invalid claim",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        JOptionPane.showMessageDialog(frame, "Claim submitted. Its status is Pending.");
+        showMyReports();
     }
 
     private JPanel labeledTable(String title, DefaultTableModel model) {
@@ -1065,6 +1322,14 @@ public class LostAndFoundPortal {
             }
             if (selected.getStatus() == ItemStatus.CLAIMED) {
                 JOptionPane.showMessageDialog(frame, "Claimed items cannot be deleted.");
+                return;
+            }
+            if (data.getClaims().stream().anyMatch(claim ->
+                    claim.getStatus() == ClaimStatus.PENDING
+                            && claim.getLinkedLostReportId() != null
+                            && claim.getLinkedLostReportId() == selected.getId())) {
+                JOptionPane.showMessageDialog(frame,
+                        "Resolve the pending claim before deleting its selected lost report.");
                 return;
             }
             int confirm = JOptionPane.showConfirmDialog(frame,
@@ -1181,7 +1446,7 @@ public class LostAndFoundPortal {
 
     private void showClaims() {
         DefaultTableModel model = readOnlyModel(new String[]{
-                "ID", "Item", "Claimed by", "Claimant ID", "Proof", "Status"
+                "ID", "Item", "Claimed by", "Claimant ID", "Claimant lost report", "Proof", "Status"
         });
         JTable table = new JTable(model);
         configureTable(table);
@@ -1208,9 +1473,11 @@ public class LostAndFoundPortal {
         model.setRowCount(0);
         data.getClaims().stream().filter(c -> c.getStatus() == ClaimStatus.PENDING).forEach(c -> {
             Item item = findItem(c.getItemId());
+            Item lostReport = c.getLinkedLostReportId() == null
+                    ? null : findItem(c.getLinkedLostReportId());
             model.addRow(new Object[]{c.getId(), item == null ? "(deleted item)" : item.getName(),
                     userWithRole(c.getClaimantId()), userIdForDisplay(c.getClaimantId()),
-                    c.getProof(), c.getStatus()});
+                    lostReport == null ? "" : lostReport.getName(), c.getProof(), c.getStatus()});
         });
     }
 
@@ -1474,6 +1741,6 @@ public class LostAndFoundPortal {
         UIManager.put("ComboBox.background", Color.WHITE);
         UIManager.put("ComboBox.selectionBackground", ROW_SELECTED);
         UIManager.put("ComboBox.selectionForeground", TEXT_DARK);
-        SwingUtilities.invokeLater(LostAndFoundPortal::new);
+        SwingUtilities.invokeLater(lostfound::new);
     }
 }

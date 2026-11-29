@@ -10,6 +10,11 @@ public final class PortalService {
 
     public static Claim submitClaim(PortalData data, int itemId, String claimantId, String proof)
             throws PortalValidationException {
+        return submitClaim(data, itemId, claimantId, proof, null);
+    }
+
+    public static Claim submitClaim(PortalData data, int itemId, String claimantId, String proof,
+                                    Integer linkedLostReportId) throws PortalValidationException {
         Item item = data.findItem(itemId);
         if (item == null || item.getType() != ItemType.FOUND
                 || (item.getStatus() != ItemStatus.OPEN && item.getStatus() != ItemStatus.MATCHED)) {
@@ -21,10 +26,25 @@ public final class PortalService {
         if (hasRejectedClaim(data, itemId, claimantId)) {
             throw new PortalValidationException("Your claim for this item was already rejected.");
         }
-        Claim candidate = new Claim(0, itemId, claimantId, proof);
+        if (linkedLostReportId != null) {
+            Item lostReport = data.findItem(linkedLostReportId);
+            boolean ownsLostReport = lostReport != null
+                    && lostReport.getType() == ItemType.LOST
+                    && lostReport.getReporterId().equalsIgnoreCase(claimantId);
+            boolean openReport = ownsLostReport && lostReport.getStatus() == ItemStatus.OPEN;
+            boolean matchedReport = ownsLostReport && lostReport.getStatus() == ItemStatus.MATCHED
+                    && lostReport.getMatchedItemId() != null
+                    && lostReport.getMatchedItemId() == item.getId()
+                    && item.getStatus() == ItemStatus.MATCHED;
+            if (!openReport && !matchedReport) {
+                throw new PortalValidationException(
+                        "Choose one of your own Open lost reports or its matched found item.");
+            }
+        }
+        Claim candidate = new Claim(0, itemId, claimantId, proof, linkedLostReportId);
         candidate.validate();
         item.setStatus(ItemStatus.CLAIM_REQUESTED);
-        return data.addClaim(itemId, claimantId, proof);
+        return data.addClaim(itemId, claimantId, proof, linkedLostReportId);
     }
 
     public static void matchReports(Item lostItem, Item foundItem) throws PortalValidationException {
@@ -83,6 +103,26 @@ public final class PortalService {
                 } else {
                     unmatchReport(data, foundItem);
                     foundItem.setStatus(ItemStatus.CLAIMED);
+                }
+            }
+            Integer claimedLostReportId = claim.getLinkedLostReportId();
+            if (claimedLostReportId != null) {
+                Item claimedLostReport = data.findItem(claimedLostReportId);
+                if (claimedLostReport != null
+                        && claimedLostReport.getType() == ItemType.LOST
+                        && claimedLostReport.getReporterId().equalsIgnoreCase(claim.getClaimantId())) {
+                    Integer matchedFoundItemId = claimedLostReport.getMatchedItemId();
+                    if (matchedFoundItemId != null) {
+                        Item matchedFoundItem = data.findItem(matchedFoundItemId);
+                        if (matchedFoundItem != null && matchedFoundItem.getType() == ItemType.FOUND) {
+                            if (matchedFoundItem.getStatus() == ItemStatus.MATCHED) {
+                                matchedFoundItem.setStatus(ItemStatus.OPEN);
+                            }
+                            matchedFoundItem.setMatchedItemId(null);
+                        }
+                        claimedLostReport.setMatchedItemId(null);
+                    }
+                    claimedLostReport.setStatus(ItemStatus.CLAIMED);
                 }
             }
             return;

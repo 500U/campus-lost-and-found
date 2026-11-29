@@ -7,13 +7,19 @@ public final class Claim implements Serializable, Validatable {
     private final int itemId;
     private final String claimantId;
     private final String proof;
+    private final Integer linkedLostReportId;
     private ClaimStatus status;
 
     public Claim(int id, int itemId, String claimantId, String proof) {
+        this(id, itemId, claimantId, proof, null);
+    }
+
+    public Claim(int id, int itemId, String claimantId, String proof, Integer linkedLostReportId) {
         this.id = id;
         this.itemId = itemId;
         this.claimantId = claimantId.trim();
         this.proof = proof.trim();
+        this.linkedLostReportId = linkedLostReportId;
         this.status = ClaimStatus.PENDING;
     }
 
@@ -21,6 +27,7 @@ public final class Claim implements Serializable, Validatable {
     public int getItemId() { return itemId; }
     public String getClaimantId() { return claimantId; }
     public String getProof() { return proof; }
+    public Integer getLinkedLostReportId() { return linkedLostReportId; }
     public ClaimStatus getStatus() { return status; }
 
     public void setStatus(ClaimStatus status) {
